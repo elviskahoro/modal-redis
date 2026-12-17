@@ -43,4 +43,27 @@ def test_wrongtype_and_unknown(r):
     with pytest.raises(redis.ResponseError):
         r.hget("s", "f")
     with pytest.raises(redis.ResponseError):
-        r.execute_command("EVAL", "return 1", 0)
+        r.execute_command("NOPE")
+
+
+def test_eval_evalsha_and_script_load(r):
+    assert r.eval("return 1 + 1", 0) == 2
+    assert r.eval("redis.call('set', KEYS[1], ARGV[1]); return redis.call('get', KEYS[1])", 1, "k", "v") == b"v"
+    sha = r.script_load("return {KEYS[1], ARGV[1], redis.call('incr', 'n')}")
+    assert r.evalsha(sha, 1, "a", "b") == [b"a", b"b", 1]
+    assert r.eval("return redis.call('get', 'missing')", 0) is None
+    with pytest.raises(redis.ResponseError):
+        r.evalsha("0" * 40, 0)
+    # the shape RedisLock-style release scripts use
+    rel = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end"
+    r.set("lock", "me")
+    assert r.eval(rel, 1, "lock", "other") == 0 and r.eval(rel, 1, "lock", "me") == 1
+
+
+def test_multi_exec_and_pipeline(r):
+    pipe = r.pipeline(transaction=True)
+    pipe.set("x", "1"); pipe.incr("x"); pipe.get("x")
+    assert pipe.execute() == [True, 2, b"2"]
+    p2 = r.pipeline(transaction=False)
+    p2.set("y", "1"); p2.get("y")
+    assert p2.execute() == [True, b"1"]

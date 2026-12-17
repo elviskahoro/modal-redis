@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import asyncio
 
-from . import commands
-from .resp import RespError, encode, read_command
+from . import commands, lua
+from .resp import OK, RespError, Simple, encode, read_command
 from .store import MemoryStore, Store
 
 
@@ -16,6 +16,12 @@ class Server:
 
     def execute(self, args: list[bytes]):
         name = args[0].decode().upper()
+        if name == "EVAL":
+            return lua.eval_command(self.execute, args[1:])
+        if name == "EVALSHA":
+            return lua.evalsha_command(self.execute, args[1:])
+        if name == "SCRIPT":
+            return lua.script_command(args[1:])
         fn = commands.TABLE.get(name)
         if fn is None:
             return RespError(f"ERR unknown command '{name.lower()}'")
@@ -28,11 +34,29 @@ class Server:
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
+            queued: list[list[bytes]] | None = None  # MULTI state, per connection
             while (args := await read_command(reader)) is not None:
                 if not args:
                     continue
-                async with self._lock:
-                    out = await asyncio.to_thread(self.execute, args)
+                name = args[0].decode().upper()
+                if name == "MULTI":
+                    queued = []
+                    out = OK
+                elif name == "DISCARD":
+                    queued, out = None, OK if queued is not None else RespError("ERR DISCARD without MULTI")
+                elif name == "EXEC":
+                    if queued is None:
+                        out = RespError("ERR EXEC without MULTI")
+                    else:
+                        cmds, queued = queued, None
+                        async with self._lock:  # one lock hold: the block is atomic
+                            out = [await asyncio.to_thread(self.execute, c) for c in cmds]
+                elif queued is not None:
+                    queued.append(args)
+                    out = Simple("QUEUED")
+                else:
+                    async with self._lock:
+                        out = await asyncio.to_thread(self.execute, args)
                 writer.write(encode(out))
                 await writer.drain()
         except (asyncio.IncompleteReadError, ConnectionError):

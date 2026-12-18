@@ -33,6 +33,7 @@ class Server:
             return RespError(f"ERR wrong number of arguments for '{name.lower()}' command")
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        print("redis: connection", flush=True)
         try:
             queued: list[list[bytes]] | None = None  # MULTI state, per connection
             while (args := await read_command(reader)) is not None:
@@ -61,6 +62,9 @@ class Server:
                 await writer.drain()
         except (asyncio.IncompleteReadError, ConnectionError):
             pass
+        except Exception as e:
+            import traceback
+            print("redis: handler error", traceback.format_exc(), flush=True)
         finally:
             writer.close()
 

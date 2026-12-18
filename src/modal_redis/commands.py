@@ -342,6 +342,22 @@ def config(s, a):
     return [] if a and a[0].upper() == b"GET" else OK
 
 
+def hrandfield(s, a):
+    import random
+
+    e = _typed(s, a[0], "hash")
+    if not e:
+        return None if len(a) == 1 else []
+    fields = list(e[1])
+    if len(a) == 1:
+        return random.choice(fields)
+    n = _int(a[1])
+    picked = random.sample(fields, min(abs(n), len(fields))) if n >= 0 else random.choices(fields, k=-n)
+    if len(a) > 2 and a[2].upper() == b"WITHVALUES":
+        return [x for f in picked for x in (f, e[1][f])]
+    return picked
+
+
 def dbsize(s, a):
     return len(s.keys())
 
@@ -375,7 +391,7 @@ TABLE = {
     "EXPIRE": expire, "PEXPIRE": pexpire, "TTL": ttl, "PTTL": pttl, "KEYS": keys,
     "HSET": hset, "HMSET": hset, "HGET": hget, "HGETALL": hgetall, "HDEL": hdel,
     "LPUSH": lpush, "RPUSH": rpush, "LPOP": lpop, "RPOP": rpop, "LLEN": llen, "LRANGE": lrange,
-    "ZADD": zadd, "ZSCORE": zscore, "ZCARD": zcard, "ZRANGE": zrange, "ZREM": zrem, "ZCOUNT": zcount, "PEXPIREAT": pexpireat, "PEXPIRETIME": pexpiretime, "TIME": time_, "MEMORY": memory, "ZREMRANGEBYSCORE": zremrangebyscore, "HLEN": hlen, "HEXISTS": hexists, "HMGET": hmget, "SCAN": scan, "CONFIG": config,
+    "ZADD": zadd, "ZSCORE": zscore, "ZCARD": zcard, "ZRANGE": zrange, "ZREM": zrem, "ZCOUNT": zcount, "PEXPIREAT": pexpireat, "PEXPIRETIME": pexpiretime, "TIME": time_, "MEMORY": memory, "ZREMRANGEBYSCORE": zremrangebyscore, "HLEN": hlen, "HRANDFIELD": hrandfield, "HEXISTS": hexists, "HMGET": hmget, "SCAN": scan, "CONFIG": config,
     "DBSIZE": dbsize, "FLUSHALL": flushall, "FLUSHDB": flushall, "TYPE": type_,
     "SELECT": noop_ok, "CLIENT": noop_ok, "AUTH": noop_ok, "INFO": info, "COMMAND": command,
 }

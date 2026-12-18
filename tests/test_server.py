@@ -84,3 +84,9 @@ def test_zrange_byscore_and_time(r):
     assert r.zcount("z", "(1", 9) == 2
     assert r.time()[0] > 1_700_000_000
     assert r.eval("return redis.call('TIME')[1]", 0)
+
+
+def test_hrandfield(r):
+    r.hset("h", mapping={"x": "1", "y": "2"})
+    assert r.hrandfield("h") in (b"x", b"y")
+    assert sorted(r.hrandfield("h", 5)) == [b"x", b"y"]

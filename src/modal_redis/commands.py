@@ -222,18 +222,65 @@ def zcard(s, a):
     return len(e[1]) if e else 0
 
 
+def _in_range(sc: float, lo, hi) -> bool:
+    (l, lx), (h, hx) = lo, hi
+    return (sc > l if lx else sc >= l) and (sc < h if hx else sc <= h)
+
+
 def zrange(s, a):
     e = _typed(s, a[0], "zset")
     if not e:
         return []
-    items = sorted(e[1].items(), key=lambda kv: (kv[1], kv[0]))
-    n, lo, hi = len(items), _int(a[1]), _int(a[2])
-    lo = max(lo + n if lo < 0 else lo, 0)
-    hi = hi + n if hi < 0 else hi
-    out = items[lo : hi + 1]
-    if len(a) > 3 and a[3].upper() == b"WITHSCORES":
-        return [x for m, sc in out for x in (m, str(sc).encode())]
+    opts = [x.upper() for x in a[3:]]
+    by_score, rev, scores = b"BYSCORE" in opts, b"REV" in opts, b"WITHSCORES" in opts
+    items = sorted(e[1].items(), key=lambda kv: (kv[1], kv[0]), reverse=rev)
+    if by_score:
+        lo, hi = (_bound(a[2]), _bound(a[1])) if rev else (_bound(a[1]), _bound(a[2]))
+        out = [kv for kv in items if _in_range(kv[1], lo, hi)]
+        if b"LIMIT" in opts:
+            i = opts.index(b"LIMIT")
+            off, cnt = _int(a[3 + i + 1]), _int(a[3 + i + 2])
+            out = out[off:] if cnt < 0 else out[off : off + cnt]
+    else:
+        n, lo, hi = len(items), _int(a[1]), _int(a[2])
+        lo = max(lo + n if lo < 0 else lo, 0)
+        hi = hi + n if hi < 0 else hi
+        out = items[lo : hi + 1]
+    if scores:
+        return [x for m, sc in out for x in (m, ("%.17g" % sc).encode())]
     return [m for m, _ in out]
+
+
+def zcount(s, a):
+    e = _typed(s, a[0], "zset")
+    lo, hi = _bound(a[1]), _bound(a[2])
+    return sum(1 for sc in e[1].values() if _in_range(sc, lo, hi)) if e else 0
+
+
+def pexpireat(s, a):
+    e = s.get(a[0])
+    if not e:
+        return 0
+    s.put(a[0], (e[0], e[1], _int(a[1])))
+    return 1
+
+
+def pexpiretime(s, a):
+    e = s.get(a[0])
+    if not e:
+        return -2
+    return -1 if e[2] is None else e[2]
+
+
+def time_(s, a):
+    t = now_ms()
+    return [str(t // 1000).encode(), str((t % 1000) * 1000).encode()]
+
+
+def memory(s, a):
+    if a and a[0].upper() == b"USAGE":
+        return 64 if s.get(a[1]) else None
+    return OK
 
 
 def zrem(s, a):
@@ -328,7 +375,7 @@ TABLE = {
     "EXPIRE": expire, "PEXPIRE": pexpire, "TTL": ttl, "PTTL": pttl, "KEYS": keys,
     "HSET": hset, "HMSET": hset, "HGET": hget, "HGETALL": hgetall, "HDEL": hdel,
     "LPUSH": lpush, "RPUSH": rpush, "LPOP": lpop, "RPOP": rpop, "LLEN": llen, "LRANGE": lrange,
-    "ZADD": zadd, "ZSCORE": zscore, "ZCARD": zcard, "ZRANGE": zrange, "ZREM": zrem, "ZREMRANGEBYSCORE": zremrangebyscore, "HLEN": hlen, "HEXISTS": hexists, "HMGET": hmget, "SCAN": scan, "CONFIG": config,
+    "ZADD": zadd, "ZSCORE": zscore, "ZCARD": zcard, "ZRANGE": zrange, "ZREM": zrem, "ZCOUNT": zcount, "PEXPIREAT": pexpireat, "PEXPIRETIME": pexpiretime, "TIME": time_, "MEMORY": memory, "ZREMRANGEBYSCORE": zremrangebyscore, "HLEN": hlen, "HEXISTS": hexists, "HMGET": hmget, "SCAN": scan, "CONFIG": config,
     "DBSIZE": dbsize, "FLUSHALL": flushall, "FLUSHDB": flushall, "TYPE": type_,
     "SELECT": noop_ok, "CLIENT": noop_ok, "AUTH": noop_ok, "INFO": info, "COMMAND": command,
 }

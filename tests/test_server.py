@@ -75,3 +75,12 @@ def test_langfuse_extras(r):
     assert r.zrange("z", 0, -1) == [b"c"]
     r.hset("h", mapping={"x": "1", "y": "2"})
     assert r.hlen("h") == 2 and r.hexists("h", "x") and r.hmget("h", ["x", "q"]) == [b"1", None]
+
+
+def test_zrange_byscore_and_time(r):
+    r.zadd("z", {"a": 1, "b": 5, "c": 9})
+    assert r.execute_command("ZRANGE", "z", "-inf", 5, "BYSCORE") == [b"a", b"b"]
+    assert r.execute_command("ZRANGE", "z", "-inf", "+inf", "BYSCORE", "LIMIT", 0, 1) == [b"a"]
+    assert r.zcount("z", "(1", 9) == 2
+    assert r.time()[0] > 1_700_000_000
+    assert r.eval("return redis.call('TIME')[1]", 0)

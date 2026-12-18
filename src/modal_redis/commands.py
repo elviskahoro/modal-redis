@@ -246,6 +246,55 @@ def zrem(s, a):
     return n
 
 
+def _bound(b: bytes) -> tuple[float, bool]:
+    t = b.decode()
+    if t in ("-inf", "+inf", "inf"):
+        return (float("-inf") if t == "-inf" else float("inf")), False
+    excl = t.startswith("(")
+    return float(t[1:] if excl else t), excl
+
+
+def zremrangebyscore(s, a):
+    e = _typed(s, a[0], "zset")
+    if not e:
+        return 0
+    (lo, lx), (hi, hx) = _bound(a[1]), _bound(a[2])
+    z = dict(e[1])
+    drop = [m for m, sc in z.items() if (sc > lo if lx else sc >= lo) and (sc < hi if hx else sc <= hi)]
+    for m in drop:
+        del z[m]
+    s.put(a[0], ("zset", z, e[2])) if z else s.delete(a[0])
+    return len(drop)
+
+
+def hlen(s, a):
+    e = _typed(s, a[0], "hash")
+    return len(e[1]) if e else 0
+
+
+def hexists(s, a):
+    e = _typed(s, a[0], "hash")
+    return 1 if e and a[1] in e[1] else 0
+
+
+def hmget(s, a):
+    e = _typed(s, a[0], "hash")
+    return [e[1].get(f) if e else None for f in a[1:]]
+
+
+def scan(s, a):
+    pat, i = "*", 1
+    while i < len(a) - 1:
+        if a[i].upper() == b"MATCH":
+            pat = a[i + 1].decode()
+        i += 2
+    return [b"0", [k for k in s.keys() if fnmatch.fnmatchcase(k.decode(errors="replace"), pat)]]
+
+
+def config(s, a):
+    return [] if a and a[0].upper() == b"GET" else OK
+
+
 def dbsize(s, a):
     return len(s.keys())
 
@@ -279,7 +328,7 @@ TABLE = {
     "EXPIRE": expire, "PEXPIRE": pexpire, "TTL": ttl, "PTTL": pttl, "KEYS": keys,
     "HSET": hset, "HMSET": hset, "HGET": hget, "HGETALL": hgetall, "HDEL": hdel,
     "LPUSH": lpush, "RPUSH": rpush, "LPOP": lpop, "RPOP": rpop, "LLEN": llen, "LRANGE": lrange,
-    "ZADD": zadd, "ZSCORE": zscore, "ZCARD": zcard, "ZRANGE": zrange, "ZREM": zrem,
+    "ZADD": zadd, "ZSCORE": zscore, "ZCARD": zcard, "ZRANGE": zrange, "ZREM": zrem, "ZREMRANGEBYSCORE": zremrangebyscore, "HLEN": hlen, "HEXISTS": hexists, "HMGET": hmget, "SCAN": scan, "CONFIG": config,
     "DBSIZE": dbsize, "FLUSHALL": flushall, "FLUSHDB": flushall, "TYPE": type_,
     "SELECT": noop_ok, "CLIENT": noop_ok, "AUTH": noop_ok, "INFO": info, "COMMAND": command,
 }

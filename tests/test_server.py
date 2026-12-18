@@ -67,3 +67,11 @@ def test_multi_exec_and_pipeline(r):
     p2 = r.pipeline(transaction=False)
     p2.set("y", "1"); p2.get("y")
     assert p2.execute() == [True, b"1"]
+
+
+def test_langfuse_extras(r):
+    r.zadd("z", {"a": 1, "b": 5, "c": 9})
+    assert r.zremrangebyscore("z", 0, 5) == 2
+    assert r.zrange("z", 0, -1) == [b"c"]
+    r.hset("h", mapping={"x": "1", "y": "2"})
+    assert r.hlen("h") == 2 and r.hexists("h", "x") and r.hmget("h", ["x", "q"]) == [b"1", None]
